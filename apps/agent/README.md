@@ -1,0 +1,79 @@
+# NetPulse Probe Engine v1
+
+This package runs one configured measurement cycle for ICMP, DNS, TCP, and HTTP/HTTPS. It does not schedule recurring cycles, spool results, enroll devices, or upload telemetry. Each result is an internal measurement object; it is not a finalized API payload.
+
+The supported probe status values are `success`, `failure`, and `unsupported`. `not_observed` is represented in the shared status vocabulary for interpretation only; result validation rejects it because missing observations are derived by the server (INV-03, INV-07). Result timestamps are timezone-aware UTC. Durations use a monotonic clock. No device, tenant, or data-origin identity is accepted or emitted.
+
+## Platform behavior
+
+| Platform | ICMP implementation | Notes |
+|---|---|---|
+| macOS | `ping -n -c 1 -W <milliseconds>` subprocess | Uses `LC_ALL=C`; the process is killed on timeout or cancellation. Install/use the OS `ping` utility. |
+| Linux | `ping -n -c 1 -W <seconds>` subprocess | Uses `LC_ALL=C`; availability and permissions depend on the distribution's ping binary/capabilities. |
+| Windows 11 | Windows IP Helper `IcmpSendEcho` via `ctypes` | IPv4 targets; does not require running the whole agent elevated. OS policy can still deny ICMP. The API call has a bounded OS timeout; a worker thread may finish shortly after caller cancellation. |
+
+The `icmp_adapter_available` capability field reports whether an adapter/tool is present; it cannot guarantee that the host policy permits a real echo. A permission-denied attempt returns `unsupported`. ICMP is never replaced by TCP or another measurement. It records actual attempts in send order, null RTT for loss, and whether the 15-second burst deadline prevented completion. A burst with one or more replies is `success`; otherwise it is `failure`. Packet loss is reported separately from burst success. RTT samples are not RFC 3393 IPDV.
+
+DNS and TCP use asyncio's platform socket support. DNS resolution is offloaded by the event loop; a cancelled resolver worker may finish in the OS resolver thread after the caller stops waiting. HTTP uses asynchronous sockets, a `HEAD` request, one total bounded timeout, standard TLS certificate verification, and no automatic redirects. A 3xx response is recorded as an HTTP response and flagged as not followed. It does not collect response headers or bodies, credentials, or cookies. Targets come only from an operator-maintained TOML file; CLI arguments cannot supply a destination. Only configure destinations the operator controls or is authorized to measure (INV-11).
+
+## Install
+
+Python 3.13 is the supported version for all three platforms. `uv.lock` pins development and runtime dependency resolution. Runtime probes use the Python standard library; pytest, pytest-asyncio, and Ruff are development-only.
+
+### macOS (zsh)
+
+```sh
+cd apps/agent
+uv python install 3.13
+uv sync --locked --all-extras --no-build-isolation
+uv run netpulse-agent capabilities
+```
+
+### Windows 11 (PowerShell)
+
+```powershell
+Set-Location apps/agent
+uv python install 3.13
+uv sync --locked --all-extras --no-build-isolation
+uv run netpulse-agent capabilities
+```
+
+### Linux (bash)
+
+```bash
+cd apps/agent
+uv python install 3.13
+uv sync --locked --all-extras --no-build-isolation
+uv run netpulse-agent capabilities
+```
+
+Install the official `uv` package manager using the installation method approved for your machine. No virtual environment, administrator shell, container, or global Python package installation is required; `uv` creates the package-local environment.
+
+## Run a one-shot cycle
+
+Review `examples/targets.toml`, then run:
+
+```sh
+uv run netpulse-agent list-probes
+uv run netpulse-agent run --config examples/targets.toml
+```
+
+The example targets use loopback only. Replace them only with operator-approved configured destinations. The command prints a JSON array in configuration order. Each observation gets a UUID when its result is created. No arbitrary target flags are provided.
+
+## Checks
+
+Run on macOS/Linux (bash or zsh) or Windows (PowerShell), from `apps/agent`:
+
+```sh
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+```
+
+The automated unit suite mocks OS adapters and uses only loopback DNS/socket/HTTP fixtures; it does not require public internet. GitHub Actions runs the same checks on Ubuntu, macOS, and Windows with Python 3.13. That CI matrix is automated platform coverage, not proof that all supported systems have been manually exercised. Real ICMP availability depends on the runner/host and is not required by ordinary unit tests.
+
+## Design and learning note
+
+The probe contract is platform independent; only ICMP reaches into OS-specific facilities. Asyncio gives DNS/TCP/HTTP bounded waiting and lets the cycle cap concurrent work. The simpler alternative—calling shell `ping` on every platform—was rejected because flags, output, and localization vary; Windows uses the OS ICMP API instead. To troubleshoot, inspect `capabilities`, then the per-result `status` and `error_class`; do not interpret DNS failure as proof the internet is down.
+
+Explain back: Why does a successful ICMP burst not imply zero packet loss? Why can `not_observed` not be emitted by the agent? Why does a timeout result use elapsed monotonic time rather than wall-clock subtraction?

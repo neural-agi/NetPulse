@@ -1,0 +1,41 @@
+name: Agent CI
+
+on:
+  push:
+    paths:
+      - "apps/agent/**"
+      - ".github/workflows/agent-ci.yml"
+  pull_request:
+    paths:
+      - "apps/agent/**"
+      - ".github/workflows/agent-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/agent/uv.lock
+      - name: Install locked dependencies
+        working-directory: apps/agent
+        run: uv sync --locked --all-extras --no-build-isolation
+      - name: Lint
+        working-directory: apps/agent
+        run: uv run ruff check .
+      - name: Check formatting
+        working-directory: apps/agent
+        run: uv run ruff format --check .
+      - name: Test
+        working-directory: apps/agent
+        run: uv run pytest

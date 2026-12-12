@@ -1,0 +1,28 @@
+# Operator-maintained targets only. The CLI accepts no ad hoc destinations.
+concurrency = 4
+
+[[target]]
+target_id = "local-dns"
+probe_type = "dns"
+host = "localhost"
+timeout_seconds = 3
+
+[[target]]
+target_id = "local-icmp"
+probe_type = "icmp"
+host = "127.0.0.1"
+timeout_seconds = 16
+
+[[target]]
+target_id = "local-tcp"
+probe_type = "tcp"
+host = "127.0.0.1"
+port = 8000
+timeout_seconds = 3
+
+[[target]]
+target_id = "local-api"
+probe_type = "http"
+host = "127.0.0.1"
+url = "http://127.0.0.1:8000/api/v1/health/live"
+timeout_seconds = 5
