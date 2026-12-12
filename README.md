@@ -10,7 +10,7 @@ From the repository root, copy `.env.example` to `.env` (then replace the local 
 
 ```bash
 cp .env.example .env
-docker compose -f infra/local/compose.yaml up --build
+docker compose --env-file .env -f infra/local/compose.yaml up --build
 ```
 
 Services are published on loopback only:
@@ -20,7 +20,7 @@ Services are published on loopback only:
 - API readiness (includes PostgreSQL): http://127.0.0.1:8000/api/v1/health/ready
 - PostgreSQL: 127.0.0.1:5432
 
-Stop services with `docker compose -f infra/local/compose.yaml down`. PostgreSQL data stays in the named `postgres-data` volume. Removing that data requires an explicit volume removal; do not use it as routine shutdown.
+Stop services with `docker compose --env-file .env -f infra/local/compose.yaml down`. PostgreSQL data stays in the named `postgres-data` volume. Removing that data requires an explicit volume removal; do not use it as routine shutdown.
 
 For backend development outside Docker, use Python 3.13, create a virtual environment in `apps/api`, run `uv pip sync requirements-dev.lock` followed by `uv pip install --no-deps -e .`, then run `python -m pytest` from that directory. For frontend development, use Node 22, run `npm ci`, then `npm run typecheck` or `npm run build` from `apps/web`.
 
