@@ -29,7 +29,7 @@ jobs:
           cache-dependency-glob: apps/agent/uv.lock
       - name: Install locked dependencies
         working-directory: apps/agent
-        run: uv sync --locked --all-extras --no-build-isolation
+        run: uv sync --locked --all-extras
       - name: Lint
         working-directory: apps/agent
         run: uv run ruff check .

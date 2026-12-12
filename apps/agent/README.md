@@ -25,7 +25,7 @@ Python 3.13 is the supported version for all three platforms. `uv.lock` pins dev
 ```sh
 cd apps/agent
 uv python install 3.13
-uv sync --locked --all-extras --no-build-isolation
+uv sync --locked --all-extras
 uv run netpulse-agent capabilities
 ```
 
@@ -34,7 +34,7 @@ uv run netpulse-agent capabilities
 ```powershell
 Set-Location apps/agent
 uv python install 3.13
-uv sync --locked --all-extras --no-build-isolation
+uv sync --locked --all-extras
 uv run netpulse-agent capabilities
 ```
 
@@ -43,7 +43,7 @@ uv run netpulse-agent capabilities
 ```bash
 cd apps/agent
 uv python install 3.13
-uv sync --locked --all-extras --no-build-isolation
+uv sync --locked --all-extras
 uv run netpulse-agent capabilities
 ```
 
