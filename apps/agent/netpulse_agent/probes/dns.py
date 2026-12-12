@@ -6,6 +6,8 @@ import time
 from uuid import uuid4
 
 from netpulse_agent.models import ProbeDefinition, ProbeResult, ProbeStatus, ProbeType, utc_now
+from netpulse_agent.platform.bounded_worker import WorkerCapacityError
+from netpulse_agent.platform.resolver import getaddrinfo
 
 
 class DnsProbe:
@@ -15,9 +17,7 @@ class DnsProbe:
         measured_at = utc_now()
         try:
             records = await asyncio.wait_for(
-                asyncio.get_running_loop().getaddrinfo(
-                    definition.host, None, type=socket.SOCK_STREAM
-                ),
+                getaddrinfo(definition.host, 0),
                 timeout=definition.timeout_seconds,
             )
             addresses = tuple(sorted({record[4][0] for record in records}))
@@ -34,6 +34,8 @@ class DnsProbe:
             raise
         except TimeoutError:
             status, error_class = ProbeStatus.FAILURE, "timeout"
+        except WorkerCapacityError:
+            status, error_class = ProbeStatus.FAILURE, "resolver_busy"
         except socket.gaierror as error:
             status, error_class = ProbeStatus.FAILURE, _dns_error(error)
         except OSError as error:

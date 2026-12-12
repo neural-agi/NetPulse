@@ -9,6 +9,10 @@ import socket
 import sys
 from dataclasses import dataclass
 
+from netpulse_agent.platform.bounded_worker import BoundedWorker, WorkerCapacityError
+
+_WINDOWS_ICMP_WORKER = BoundedWorker(max_workers=4, thread_name_prefix="netpulse-icmp")
+
 
 class AdapterUnsupported(RuntimeError):
     """Raised when the host cannot perform this measurement."""
@@ -25,7 +29,10 @@ class EchoReply:
 
 async def echo_once(host: str, timeout_seconds: float) -> EchoReply:
     if sys.platform == "win32":
-        return await asyncio.to_thread(_windows_echo, host, timeout_seconds)
+        try:
+            return await _WINDOWS_ICMP_WORKER.run(_windows_echo, host, timeout_seconds)
+        except WorkerCapacityError as error:
+            raise AdapterFailure("worker_busy") from error
     if sys.platform == "darwin" or sys.platform.startswith("linux"):
         return await _unix_echo(host, timeout_seconds)
     raise AdapterUnsupported("ICMP is unsupported on this operating system")

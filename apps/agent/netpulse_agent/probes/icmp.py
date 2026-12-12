@@ -50,10 +50,11 @@ class IcmpProbe:
             remaining = deadline - self.monotonic()
             if remaining <= 0:
                 break
+            attempt_timeout = min(remaining, self.attempt_timeout_seconds)
             try:
                 reply = await asyncio.wait_for(
-                    self.echo(definition.host, min(remaining, self.attempt_timeout_seconds)),
-                    timeout=remaining,
+                    self.echo(definition.host, attempt_timeout),
+                    timeout=attempt_timeout,
                 )
                 attempt_results.append(AttemptResult(sequence, True, reply.rtt_ms))
             except AdapterUnsupported as error:
@@ -97,8 +98,6 @@ def _error_class(error: Exception) -> str:
     if isinstance(error, TimeoutError):
         return "timeout"
     if isinstance(error, AdapterFailure):
-        if str(error) == "timeout":
-            return "timeout"
-        if str(error) == "resolution_error":
-            return "resolution_error"
+        if str(error) in {"timeout", "resolution_error", "worker_busy"}:
+            return str(error)
     return "no_reply"

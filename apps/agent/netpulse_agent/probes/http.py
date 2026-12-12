@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 import ssl
 import time
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from netpulse_agent.models import ProbeDefinition, ProbeResult, ProbeStatus, ProbeType, utc_now
+from netpulse_agent.platform.bounded_worker import WorkerCapacityError
+from netpulse_agent.platform.resolver import getaddrinfo
 
 
 class HttpProbe:
@@ -37,13 +40,26 @@ class HttpProbe:
             port = parsed.port or (443 if parsed.scheme == "https" else 80)
             tls = ssl.create_default_context() if parsed.scheme == "https" else None
             async with asyncio.timeout(definition.timeout_seconds):
-                reader, writer = await asyncio.open_connection(
-                    parsed.hostname,
-                    port,
-                    ssl=tls,
-                    server_hostname=parsed.hostname if tls else None,
-                    limit=64 * 1024,
-                )
+                addresses = await getaddrinfo(parsed.hostname, port)
+                reader: asyncio.StreamReader | None = None
+                last_error: OSError | None = None
+                for family, _, _, _, address in addresses:
+                    try:
+                        reader, writer = await asyncio.open_connection(
+                            address[0],
+                            port,
+                            family=family,
+                            ssl=tls,
+                            server_hostname=parsed.hostname if tls else None,
+                            limit=64 * 1024,
+                        )
+                        break
+                    except OSError as error:
+                        last_error = error
+                if reader is None:
+                    if last_error is not None:
+                        raise last_error
+                    raise socket.gaierror(socket.EAI_NONAME, "no addresses returned")
                 path = parsed.path or "/"
                 if parsed.query:
                     path += f"?{parsed.query}"
@@ -71,6 +87,8 @@ class HttpProbe:
             raise
         except TimeoutError:
             error_class = "timeout"
+        except WorkerCapacityError:
+            error_class = "resolver_busy"
         except ssl.SSLError:
             error_class = "tls_error"
         except (OSError, ValueError, asyncio.IncompleteReadError):
