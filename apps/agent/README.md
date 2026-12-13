@@ -1,6 +1,6 @@
-# NetPulse Probe Engine v1
+# NetPulse Agent
 
-This package runs one configured measurement cycle for ICMP, DNS, TCP, and HTTP/HTTPS. It does not schedule recurring cycles, spool results, enroll devices, or upload telemetry. Each result is an internal measurement object; it is not a finalized API payload.
+This package provides the cross-platform probe engine and a foreground recurring runtime for configured ICMP, DNS, TCP, and HTTP/HTTPS checks. It does not spool results, enroll devices, or upload telemetry. Each result is an internal measurement object; it is not a finalized API payload.
 
 The supported probe status values are `success`, `failure`, and `unsupported`. `not_observed` is represented in the shared status vocabulary for interpretation only; result validation rejects it because missing observations are derived by the server (INV-03, INV-07). Result timestamps are timezone-aware UTC. Durations use a monotonic clock. No device, tenant, or data-origin identity is accepted or emitted.
 
@@ -59,6 +59,20 @@ uv run netpulse-agent run --config examples/targets.toml
 ```
 
 The example targets use loopback only. Replace them only with operator-approved configured destinations. The command prints a JSON array in configuration order. Each observation gets a UUID when its result is created. No arbitrary target flags are provided.
+
+## Run recurring monitoring
+
+Start the foreground runtime from `apps/agent` with the same operator-maintained target file:
+
+```sh
+uv run netpulse-agent monitor --config examples/targets.toml
+```
+
+The first cycle starts immediately. Later cycles use a 30-second monotonic interval phased from that process start; they are not aligned to UTC or the Unix epoch. If a cycle runs past one or more due times, those slots are skipped and the next cycle waits for the next future interval. Cycles run sequentially, so this runtime cannot overlap its own cycles and never launches catch-up work. Restarting the process starts a new interval phase. The server-side expected-slot alignment remains a separate design question; the proposed epoch-aligned grid in the brief has not been accepted.
+
+The runtime writes JSON Lines lifecycle and cycle summaries to stderr. Individual measurement results remain in process memory for the cycle and are not persisted or uploaded; durable local storage is a later phase. Individual probe failures are counted and do not stop later cycles. Unexpected cycle exceptions include structured traceback locations, while exception messages and source lines are omitted.
+
+Stop with **Ctrl+C** (SIGINT) on macOS, Windows, or Linux, or send SIGTERM on systems that support it. Windows also handles Ctrl+Break (SIGBREAK) when available. Signal-driven and programmatic shutdown share one cleanup operation: it cancels active probe work and waits up to the configured five-second limit, then restores prior signal handlers. If cycle cleanup exceeds that limit, the runtime reports a shutdown failure, remains in `stopping`, and the CLI exits nonzero when the event loop can close. Python cannot forcibly terminate a cancellation-resistant coroutine or native worker; an outstanding task may therefore delay interpreter shutdown. The current implementation runs as a foreground process; it does not install an OS service or survive machine sleep/restart.
 
 ## Checks
 

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "netpulse-agent"
 version = "0.1.0"
-description = "Cross-platform, one-shot network probe engine for NetPulse"
+description = "Cross-platform network probe engine and recurring runtime for NetPulse"
 requires-python = ">=3.13,<3.14"
 dependencies = []
 
